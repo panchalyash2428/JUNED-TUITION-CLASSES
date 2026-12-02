@@ -3,13 +3,14 @@
 // The app calls this Worker in two ways:
 //   POST /subscribe  a student's phone joins the notification group of their class
 //   POST /notify     an admin or teacher sends a notification to one class
+//   POST /test       anyone signed in can send a test notification to their own phone
 // Every call must carry the signed-in user's Firebase login token. The Worker checks it,
 // then looks the person up in your database, so students cannot send notifications.
 //
 // One secret is needed in Cloudflare: SERVICE_ACCOUNT (the Firebase private key file, pasted whole).
 
 const PROJECT_ID = "juned-tuition-classes";
-const APP_URL = "https://panchalyash2428.github.io/JUNED-TUITION-CLASSES-/";
+const APP_URL = "https://panchalyash2428.github.io/JUNED-TUITION-CLASSES/";
 const ALLOWED_ORIGIN = "https://panchalyash2428.github.io";
 const CLASSES = ["Class 7", "Class 8", "Class 9", "Class 10", "Class 11 Science", "Class 12 Science"];
 const APP_TITLE = "Juned Tuition Classes";   // shown as the bold title of every notification
@@ -92,6 +93,14 @@ export default {
         return reply({ok: true, topic: topicOf(me.classId)});
       }
 
+      if (path === "/test") {   // sends one test notification to the caller's own phone
+        const tok = String(body.token || "");
+        if (tok.length < 50 || tok.length > 4096) return reply({error: "bad token"}, 400);
+        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT_ID}/messages:send`, {method: "POST", headers: {authorization: "Bearer " + at, "content-type": "application/json"}, body: JSON.stringify({message: {token: tok, notification: {title: APP_TITLE, body: "Test notification: everything is working."}, webpush: {fcm_options: {link: APP_URL}, notification: {icon: here.origin + "/icon.png"}}}})});
+        if (!r.ok) return reply({ok: false, error: "Google refused to send", detail: (await r.text()).slice(0, 160)}, 502);
+        return reply({ok: true});
+      }
+
       if (path === "/notify") {
         if (me.role !== "admin" && me.role !== "teacher") return reply({error: "staff only"}, 403);
         const title = String(body.title || "").trim().slice(0, 80), text = String(body.body || "").trim().slice(0, 180);
@@ -106,3 +115,4 @@ export default {
     }
   }
 };
+  
